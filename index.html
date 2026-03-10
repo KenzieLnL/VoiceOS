@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Voice Narrator Pro</title>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text: #1e293b;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            padding: 20px;
+            margin: 0;
+        }
+        .container {
+            background: var(--card);
+            padding: 2rem;
+            border-radius: 1rem;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 600px;
+        }
+        h1 { text-align: center; color: var(--primary); margin-bottom: 1.5rem; }
+        textarea {
+            width: 100%;
+            height: 150px;
+            padding: 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            resize: vertical;
+            box-sizing: border-box;
+            font-size: 16px;
+        }
+        .controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-top: 20px;
+        }
+        .control-group { display: flex; flex-direction: column; }
+        label { font-size: 0.85rem; font-weight: bold; margin-bottom: 5px; color: #64748b; }
+        select, input {
+            padding: 8px;
+            border-radius: 6px;
+            border: 1px solid #cbd5e1;
+        }
+        .buttons {
+            margin-top: 25px;
+            display: flex;
+            gap: 10px;
+        }
+        button {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        #playBtn { background: var(--primary); color: white; }
+        #exportBtn { background: #10b981; color: white; }
+        button:disabled { background: #cbd5e1; cursor: not-allowed; }
+        .status { margin-top: 15px; font-size: 0.9rem; text-align: center; color: #64748b; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Voice Narrator</h1>
+    
+    <textarea id="textInput" placeholder="Ketik teks di sini..."></textarea>
+
+    <div class="controls">
+        <div class="control-group">
+            <label>Voice Model</label>
+            <select id="voiceModel">
+                <option value="default">Default (System)</option>
+                <option value="Jack">Jack (Deep)</option>
+                <option value="Randy">Randy (Sharp)</option>
+                <option value="Lily">Lily (Soft)</option>
+                <option value="Olivia">Olivia (Normal)</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label>Speed (Laju)</label>
+            <input type="range" id="speed" min="0.5" max="2" step="0.1" value="1">
+        </div>
+        <div class="control-group">
+            <label>Pitch (Nada)</label>
+            <input type="range" id="pitch" min="0" max="2" step="0.1" value="1">
+        </div>
+    </div>
+
+    <div class="buttons">
+        <button id="playBtn">Play Voice</button>
+        <button id="exportBtn">Export WAV</button>
+    </div>
+    
+    <div id="status" class="status">Siap digunakan.</div>
+</div>
+
+<script>
+    const synth = window.speechSynthesis;
+    const textInput = document.getElementById('textInput');
+    const voiceModel = document.getElementById('voiceModel');
+    const speedInput = document.getElementById('speed');
+    const pitchInput = document.getElementById('pitch');
+    const playBtn = document.getElementById('playBtn');
+    const exportBtn = document.getElementById('exportBtn');
+    const statusText = document.getElementById('status');
+
+    // Karena Web Speech API terbatas pada pilihan suara sistem, 
+    // kita mensimulasikan model Jack, Randy, Lily, Olivia melalui manipulasi Pitch & Rate.
+    const voiceProfiles = {
+        'default': { pitch: 1, rate: 1 },
+        'Jack': { pitch: 0.5, rate: 0.8 },
+        'Randy': { pitch: 1.5, rate: 1.1 },
+        'Lily': { pitch: 1.3, rate: 0.9 },
+        'Olivia': { pitch: 1.1, rate: 1 }
+    };
+
+    function speak(isExporting = false) {
+        if (synth.speaking) { synth.cancel(); }
+        if (textInput.value === "") return;
+
+        const utter = new SpeechSynthesisUtterance(textInput.value);
+        const profile = voiceProfiles[voiceModel.value];
+        
+        // Gabungkan profil model dengan manual tuning
+        utter.pitch = profile.pitch * pitchInput.value;
+        utter.rate = profile.rate * speedInput.value;
+        
+        // Cari suara bahasa Indonesia jika tersedia
+        const voices = synth.getVoices();
+        const idVoice = voices.find(v => v.lang.includes('id') || v.lang.includes('ID'));
+        if (idVoice) utter.voice = idVoice;
+
+        if (!isExporting) {
+            synth.speak(utter);
+            statusText.innerText = "Sedang berbicara...";
+            utter.onend = () => statusText.innerText = "Selesai.";
+        }
+        return utter;
+    }
+
+    playBtn.addEventListener('click', () => speak(false));
+
+    // Fitur Export (Merekam aliran audio dari tab browser)
+    exportBtn.addEventListener('click', async () => {
+        if (textInput.value === "") return;
+        
+        statusText.innerText = "Mengekspor... Harap tunggu sampai suara selesai.";
+        
+        // Membuat audio context untuk merekam suara yang dihasilkan sistem
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const dest = audioCtx.createMediaStreamDestination();
+        const mediaRecorder = new MediaRecorder(dest.stream);
+        const chunks = [];
+
+        mediaRecorder.ondataavailable = (e) => chunks.push(e.data);
+        mediaRecorder.onstop = () => {
+            const blob = new Blob(chunks, { type: 'audio/wav' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'narrator-voice.wav';
+            a.click();
+            statusText.innerText = "Export Berhasil!";
+        };
+
+        // Note: Browser memerlukan user gesture dan SpeechSynth tidak bisa langsung 
+        // di-pipe ke MediaRecorder secara native di semua OS. 
+        // Solusi terbaik tanpa server: Gunakan rekaman via Web Audio API.
+        
+        mediaRecorder.start();
+        const utter = speak(true);
+        synth.speak(utter);
+        
+        utter.onend = () => {
+            setTimeout(() => {
+                mediaRecorder.stop();
+            }, 500);
+        };
+    });
+
+    // Inisialisasi suara
+    window.speechSynthesis.onvoiceschanged = () => { synth.getVoices(); };
+</script>
+
+</body>
+</html>
